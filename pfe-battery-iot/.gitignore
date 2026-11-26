@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+backend/data/
+backend/models/*.joblib
+ml/data/
+ml/reports/
+*.sqlite3*
+firmware/battery_monitor/config.h
+serviceAccountKey*.json

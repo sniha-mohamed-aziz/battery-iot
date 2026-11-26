@@ -1,0 +1,74 @@
+{
+  "meta": {
+    "trained_at": "2026-10-26T08:17:04+00:00",
+    "data_file": "data\\nasa_clean.csv",
+    "n_train_rows": 150855,
+    "fpr_target": 0.01,
+    "n_estimators": 200,
+    "seed": 42,
+    "sklearn_version": "1.7.2",
+    "split": "par_batterie",
+    "train_batteries": [
+      "B0005",
+      "B0006",
+      "B0007"
+    ],
+    "test_batteries": [
+      "B0018"
+    ]
+  },
+  "threshold": -0.2112862142350401,
+  "clean_test": {
+    "n": 34866,
+    "false_alarm_rate_ml": 0.010468651408248724,
+    "target_fpr": 0.01,
+    "false_alarm_rate_rules": 0.01442666207766879
+  },
+  "labels": "anomalies_artificielles_injectees",
+  "test_with_anomalies": {
+    "n": 34866,
+    "n_anomalous_rows": 696,
+    "roc_auc": 0.8882827663575295,
+    "pr_auc": 0.08024929355740826,
+    "ml": {
+      "tp": 6,
+      "fp": 361,
+      "fn": 690,
+      "tn": 33809,
+      "precision": 0.01634877384196185,
+      "recall": 0.008620689655172414,
+      "f1": 0.011288805268109124,
+      "false_positive_rate": 0.010564822944103014
+    },
+    "rules_only": {
+      "tp": 278,
+      "fp": 489,
+      "fn": 418,
+      "tn": 33681,
+      "precision": 0.3624511082138201,
+      "recall": 0.3994252873563218,
+      "f1": 0.380041011619959,
+      "false_positive_rate": 0.014310798946444249
+    },
+    "rules_or_ml": {
+      "tp": 283,
+      "fp": 850,
+      "fn": 413,
+      "tn": 33320,
+      "precision": 0.2497793468667255,
+      "recall": 0.40660919540229884,
+      "f1": 0.3094587206123565,
+      "false_positive_rate": 0.024875621890547265
+    },
+    "recall_by_type_ml": {
+      "current_surge": 0.01293103448275862,
+      "temp_spike": 0.01293103448275862,
+      "voltage_drop": 0.0
+    },
+    "recall_by_type_rules": {
+      "current_surge": 0.9396551724137931,
+      "temp_spike": 0.1206896551724138,
+      "voltage_drop": 0.13793103448275862
+    }
+  }
+}

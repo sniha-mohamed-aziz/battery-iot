@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Battery Monitor</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --fg: #1b1f27; --muted: #667085; --line: #e3e6ec;
+    --ok: #12805c; --warn: #b7791f; --crit: #c0392b; --accent: #2457d6;
+    --c-v: #2457d6; --c-i: #8e44ad; --c-t: #d35400;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --card: #1b2029; --fg: #e8ebf1; --muted: #98a2b3; --line: #2c3340;
+      --ok: #3ccf91; --warn: #f2b54a; --crit: #ff6b5b; --accent: #6b93ff;
+      --c-v: #6b93ff; --c-i: #c08be0; --c-t: #ff9a52;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 16px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  h1 { font-size: 1.25rem; margin: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  select, input, button { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line);
+                          border-radius: 8px; padding: 6px 10px; }
+  button { cursor: pointer; } button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+           border: 1px solid var(--line); background: var(--card); font-size: .85rem; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--ok); } .dot.off { background: var(--crit); }
+  .notice { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--warn);
+            border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; color: var(--muted); font-size: .85rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .card .label { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+  .card .value { font-size: 1.9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .card .unit { font-size: 1rem; color: var(--muted); font-weight: 500; margin-left: 3px; }
+  .card .sub { color: var(--muted); font-size: .8rem; min-height: 1.2em; }
+  .sev-ok { color: var(--ok); } .sev-warning { color: var(--warn); } .sev-critical { color: var(--crit); }
+  .charts { display: grid; gap: 12px; margin-bottom: 14px; }
+  .chartbox { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .chartbox h2 { font-size: .9rem; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
+  .chartbox .cv { position: relative; height: 190px; }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.msg { word-break: break-word; }
+  .pill { padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 600; border: 1px solid currentColor; }
+  .empty { color: var(--muted); padding: 14px 8px; }
+  #custom { display: none; } #custom.show { display: inline-flex; gap: 6px; align-items: center; }
+  #err { display: none; background: var(--card); border: 1px solid var(--crit); color: var(--crit);
+         border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
+  @media (max-width: 560px) { .card .value { font-size: 1.5rem; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>⚡ Surveillance batterie Li-ion</h1>
+    <div class="row">
+      <span class="badge"><span id="connDot" class="dot"></span><span id="connText">—</span></span>
+      <span class="badge" id="modelBadge" title="">Modèle : —</span>
+    </div>
+  </header>
+
+  <div class="notice">
+    Prototype académique basse tension. Les alertes sont <strong>informatives</strong> : elles peuvent comporter des
+    faux positifs ou manquer des anomalies, et ne remplacent ni un BMS ni un dispositif de sécurité certifié.
+  </div>
+  <div id="err"></div>
+
+  <div class="row" style="margin-bottom:12px">
+    <label>Appareil <select id="device"></select></label>
+    <label>Période
+      <select id="range">
+        <option value="300">5 dernières min (live)</option>
+        <option value="1800">30 dernières min</option>
+        <option value="3600">1 heure</option>
+        <option value="21600">6 heures</option>
+        <option value="86400">24 heures</option>
+        <option value="custom">Personnalisée…</option>
+      </select>
+    </label>
+    <span id="custom">
+      <input type="datetime-local" id="from"> → <input type="datetime-local" id="to">
+      <button id="apply" class="primary">Afficher</button>
+    </span>
+    <button id="export">Exporter CSV</button>
+    <span class="sub" id="updated" style="color:var(--muted)"></span>
+  </div>
+
+  <section class="cards">
+    <div class="card"><div class="label">Tension</div><div class="value" id="vV">—<span class="unit">V</span></div><div class="sub" id="vVs"></div></div>
+    <div class="card"><div class="label">Courant</div><div class="value" id="vI">—<span class="unit">A</span></div><div class="sub" id="vIs"></div></div>
+    <div class="card"><div class="label">Température</div><div class="value" id="vT">—<span class="unit">°C</span></div><div class="sub" id="vTs"></div></div>
+    <div class="card"><div class="label">État</div><div class="value" id="vS">—</div><div class="sub" id="vSs"></div></div>
+  </section>
+
+  <section class="charts">
+    <div class="chartbox"><h2>Tension (V)</h2><div class="cv"><canvas id="chV"></canvas></div></div>
+    <div class="chartbox"><h2>Courant (A)</h2><div class="cv"><canvas id="chI"></canvas></div></div>
+    <div class="chartbox"><h2>Température (°C)</h2><div class="cv"><canvas id="chT"></canvas></div></div>
+  </section>
+  <div class="sub" style="color:var(--muted);margin:-6px 0 14px">Points rouges : mesures signalées anormales (règles ou modèle).
+    <span id="trunc"></span></div>
+
+  <section class="chartbox">
+    <h2>Alertes (persistées)</h2>
+    <div id="alerts"></div>
+  </section>
+</div>
+
+<script src="/static/vendor/chart.umd.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const POLL_MS = 2000;
+  const MAX_POINTS = 5000;
+  let state = { device: null, range: "300", customFrom: null, customTo: null };
+  let charts = {};
+
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const fmtTime = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const fmtDateTime = (ts) => new Date(ts * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "medium" });
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = (x, d) => (x === null || x === undefined ? "n/a" : Number(x).toFixed(d));
+
+  async function api(path) {
+    const r = await fetch(path, { cache: "no-store" });
+    if (!r.ok) { const e = new Error(`${path} → HTTP ${r.status}`); e.status = r.status; throw e; }
+    return r.json();
+  }
+  function showError(msg) { const e = $("err"); if (msg) { e.textContent = msg; e.style.display = "block"; } else e.style.display = "none"; }
+
+  // ------------------------------------------------------------------ charts
+  function makeChart(canvasId, colorVar) {
+    return new Chart($(canvasId), {
+      type: "line",
+      data: { datasets: [{ data: [], borderColor: css(colorVar), borderWidth: 1.6, pointRadius: 0, tension: 0.15,
+                           pointBackgroundColor: [], pointBorderColor: [] }] },
+      options: {
+        animation: false, responsive: true, maintainAspectRatio: false, parsing: false,
+        interaction: { mode: "nearest", axis: "x", intersect: false },
+        plugins: { legend: { display: false },
+                   tooltip: { callbacks: { title: (it) => fmtDateTime(it[0].parsed.x) } } },
+        scales: {
+          x: { type: "linear", ticks: { maxTicksLimit: 8, color: css("--muted"), callback: (v) => fmtTime(v) },
+               grid: { color: css("--line") } },
+          y: { ticks: { color: css("--muted") }, grid: { color: css("--line") } },
+        },
+      },
+    });
+  }
+  function initCharts() {
+    charts = { v: makeChart("chV", "--c-v"), i: makeChart("chI", "--c-i"), t: makeChart("chT", "--c-t") };
+  }
+  function setChart(chart, rows, key) {
+    const crit = css("--crit"), warn = css("--warn");
+    const data = [], radius = [], colors = [];
+    for (const r of rows) {
+      if (r[key] === null || r[key] === undefined) continue;
+      data.push({ x: r.ts, y: r[key] });
+      const bad = r.anomaly;
+      radius.push(bad ? 4 : 0);
+      colors.push(r.severity === "critical" ? crit : (bad ? warn : crit));
+    }
+    const ds = chart.data.datasets[0];
+    ds.data = data; ds.pointRadius = radius; ds.pointBackgroundColor = colors; ds.pointBorderColor = colors;
+    chart.update("none");
+  }
+
+  // ------------------------------------------------------------------- state
+  function rangeBounds() {
+    if (state.range === "custom") return { since: state.customFrom, until: state.customTo };
+    return { since: Date.now() / 1000 - Number(state.range), until: null };
+  }
+
+  async function refreshDevices() {
+    const devs = await api("/api/devices");
+    const sel = $("device");
+    const known = Array.from(sel.options).map((o) => o.value).join("|");
+    const now = devs.map((d) => d.device_id).join("|");
+    if (known !== now) {
+      sel.innerHTML = devs.map((d) => `<option value="${esc(d.device_id)}">${esc(d.device_id)}</option>`).join("");
+      if (state.device && devs.some((d) => d.device_id === state.device)) sel.value = state.device;
+    }
+    if (!state.device && devs.length) state.device = devs[0].device_id;
+    if (state.device) sel.value = state.device;
+    return devs;
+  }
+
+  function renderConnection(dev) {
+    const dot = $("connDot"), txt = $("connText");
+    if (!dev) { dot.className = "dot"; txt.textContent = "Aucun appareil"; return; }
+    dot.className = "dot " + (dev.connected ? "on" : "off");
+    txt.textContent = dev.connected ? "Connecté" : `Déconnecté (dernier signal il y a ${Math.round(dev.age_s)} s)`;
+  }
+
+  function renderLatest(l) {
+    $("vV").firstChild.nodeValue = num(l.voltage, 3);
+    $("vI").firstChild.nodeValue = num(l.current, 3);
+    $("vT").firstChild.nodeValue = num(l.temperature, 1);
+    $("vVs").textContent = ""; $("vIs").textContent = l.current === null ? "capteur de courant absent" : "";
+    $("vTs").textContent = l.temperature === null ? "capteur de température absent" : "";
+    const labels = { ok: "Normal", warning: "Atypique", critical: "Critique" };
+    const s = $("vS");
+    s.textContent = labels[l.severity] || l.severity;
+    s.className = "value sev-" + l.severity;
+    $("vSs").textContent = l.rule_flags.length ? l.rule_flags.join(" · ")
+      : (l.score !== null ? `score modèle : ${Number(l.score).toFixed(3)}` : "règles seules (pas de score modèle)");
+  }
+  function clearLatest() {
+    for (const id of ["vV", "vI", "vT"]) $(id).firstChild.nodeValue = "—";
+    $("vS").textContent = "—"; $("vS").className = "value"; $("vSs").textContent = "Aucune mesure";
+  }
+
+  async function refreshReadings() {
+    if (!state.device) return;
+    const { since, until } = rangeBounds();
+    const q = new URLSearchParams({ device_id: state.device, limit: MAX_POINTS });
+    if (since) q.set("since", since);
+    if (until) q.set("until", until);
+    const rows = await api("/api/readings?" + q);
+    setChart(charts.v, rows, "voltage"); setChart(charts.i, rows, "current"); setChart(charts.t, rows, "temperature");
+    $("trunc").textContent = rows.length >= MAX_POINTS ? `Affichage limité aux ${MAX_POINTS} mesures les plus récentes de la période.` : "";
+  }
+
+  async function refreshAlerts() {
+    const q = new URLSearchParams({ limit: 50 });
+    if (state.device) q.set("device_id", state.device);
+    const al = await api("/api/alerts?" + q);
+    $("alerts").innerHTML = al.length
+      ? `<table><thead><tr><th>Heure</th><th>Gravité</th><th>Type</th><th>Détail</th></tr></thead><tbody>` +
+        al.map((a) => `<tr><td>${esc(fmtDateTime(a.ts))}</td>
+          <td><span class="pill sev-${esc(a.severity)}">${esc(a.severity)}</span></td>
+          <td>${a.kind === "rule" ? "Règle" : "Modèle"}</td><td class="msg">${esc(a.message)}</td></tr>`).join("") +
+        `</tbody></table>`
+      : `<div class="empty">Aucune alerte.</div>`;
+  }
+
+  async function tick(full) {
+    try {
+      const devs = await refreshDevices();
+      const dev = devs.find((d) => d.device_id === state.device);
+      renderConnection(dev);
+      const metas = await api("/api/model");
+      $("modelBadge").textContent = metas.loaded ? "Modèle : Isolation Forest actif" : "Modèle : absent (règles seules)";
+      if (dev) {
+        try { renderLatest(await api("/api/latest?device_id=" + encodeURIComponent(state.device))); }
+        catch (e) { if (e.status === 404) clearLatest(); else throw e; }
+        if (full || state.range !== "custom") await refreshReadings();
+        await refreshAlerts();
+      } else { clearLatest(); }
+      showError(null);
+      $("updated").textContent = "Mis à jour " + new Date().toLocaleTimeString();
+    } catch (e) {
+      showError("Serveur injoignable ou erreur API : " + e.message);
+    }
+  }
+
+  // ------------------------------------------------------------------ events
+  $("device").addEventListener("change", (e) => { state.device = e.target.value; tick(true); });
+  $("range").addEventListener("change", (e) => {
+    state.range = e.target.value;
+    $("custom").classList.toggle("show", state.range === "custom");
+    if (state.range !== "custom") tick(true);
+  });
+  $("apply").addEventListener("click", () => {
+    const f = $("from").value, t = $("to").value;
+    if (!f || !t) { showError("Renseignez les deux dates."); return; }
+    const from = new Date(f).getTime() / 1000, to = new Date(t).getTime() / 1000;
+    if (!(from < to)) { showError("La date de début doit précéder la date de fin."); return; }
+    state.customFrom = from; state.customTo = to; tick(true);
+  });
+  $("export").addEventListener("click", () => {
+    if (!state.device) { showError("Aucun appareil à exporter."); return; }
+    const { since, until } = rangeBounds();
+    const q = new URLSearchParams({ device_id: state.device });
+    if (since) q.set("since", since);
+    if (until) q.set("until", until);
+    window.location.href = "/api/export.csv?" + q;
+  });
+
+  initCharts();
+  tick(true);
+  setInterval(() => tick(false), POLL_MS);
+})();
+</script>
+</body>
+</html>
